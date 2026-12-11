@@ -3,18 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Face attendance backend review</title>
-<meta name="claude:search" content="A review of the face attendance feature comparing the backend and the mobile app, focused on database calls, S3 storage and face data sync. Shows what each user action triggers today, where the design doc and the code differ, and each problem as issue, impact and proposed fix with a P0 or P1 priority, an impact level, and whether the backend, the app or both must change. Reads like an engineering audit or findings report.">
+<title>Face attendance review</title>
+<meta name="claude:search" content="Final review of the face attendance feature across the mobile app, backend services and HRMS web app, focused on database calls, S3 storage, functionality and security. Explains how the feature works, what each user action triggers, where the design doc and code differ, and lists each open issue as issue, impact and proposed fix with a P0 or P1 priority and whether the backend, mobile app or web must change. Reads like an engineering audit or findings report.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-/* VOICE work: an engineering review read by backend and mobile developers before a fix session
-   IDEA an audit findings sheet: numbered findings, each with issue, impact, fix, owner
-   PICTURE a tally grid of the 16 findings by area, shaded by impact level
-   COLOUR white and black, one mint field; night black with mint ink
+/* VOICE work: an engineering review read by backend, mobile and web developers before fixing
+   IDEA an audit findings sheet: numbered findings, each with issue, impact, fix, priority, owner
+   PICTURE a tally grid of the open findings by area, P0 ringed in red, shaded by impact
+   COLOUR white and black, one mint field; night black with mint ink; red only for P0
    TYPE Space Grotesk 700 + Inter
-   LAYOUT laptop: mint field with title + tally; then action table, doc gaps, findings rows */
+   LAYOUT laptop: mint field with title + tally; then owners table, how it works, findings rows */
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d0d0d);--ink:light-dark(#0d0d0d,#f2f2f2);--soft:light-dark(#555,#b5b5b5);--rule:light-dark(#e3e3e3,#2a2a2a);--mint:light-dark(#b8f5d0,#123826);--mintInk:light-dark(#0d0d0d,#b8f5d0);--hi:light-dark(#0d0d0d,#f2f2f2);--hiInk:light-dark(#fff,#0d0d0d);--md:#b8f5d0;--card:light-dark(#fafafa,#151515)}
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
@@ -36,10 +36,11 @@ p{margin:0 0 12px;max-width:72ch}
 .tally h3{font-size:16px;margin-bottom:12px}
 .grp{margin-bottom:14px}
 .grp b{display:block;font-size:14px;font-weight:600;margin-bottom:6px}
-.cells{display:flex;flex-wrap:wrap;gap:8px}
-.cell{width:48px;height:48px;border-radius:8px;display:grid;place-items:center;font:700 17px "Space Grotesk",sans-serif;text-decoration:none;color:var(--ink);border:1.5px solid var(--ink)}
+.cells{display:flex;flex-wrap:wrap;gap:10px}
+.cell{width:46px;height:46px;border-radius:8px;display:grid;place-items:center;font:700 17px "Space Grotesk",sans-serif;text-decoration:none;color:var(--ink);border:1.5px solid var(--ink)}
 .cell.High{background:var(--hi);color:var(--hiInk);border-color:var(--hi)}
 .cell.Medium{background:var(--md);color:#0d0d0d;border-color:var(--md)}
+.cell.P0{box-shadow:0 0 0 3px #e4002b}
 .cell:focus-visible,.nav a:focus-visible{outline:3px solid #2f7bff;outline-offset:2px}
 .key{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;margin-top:6px;color:var(--soft)}
 .key span{display:inline-flex;align-items:center;gap:6px}
@@ -63,214 +64,240 @@ p.intro{color:var(--soft);margin-bottom:20px}
 .tag{font-size:13px;padding:3px 10px;border-radius:999px;border:1px solid var(--ink);white-space:nowrap}
 .tag.High{background:var(--hi);color:var(--hiInk);border-color:var(--hi)}
 .tag.Medium{background:var(--md);color:#0d0d0d;border-color:var(--md)}
-.tag.who{border-style:dashed}
+.tag.P0{background:#e4002b;color:#fff;border-color:#e4002b;font-weight:700}
+.tag.P1{background:light-dark(#fff1c2,#4a3b00);color:var(--ink);border-color:light-dark(#e0b400,#8a6d00);font-weight:700}
+.tag.where{font-weight:600;border-width:2px}
+.tag.done{background:var(--md);color:#0d0d0d;border-color:var(--md);font-weight:600}
 .col h4{margin:0 0 6px;font:600 14px Inter,sans-serif;color:var(--soft)}
 .col p,.col ul{margin:0;font-size:15.5px}
 .col ul{padding-left:18px}
 .col.fix{background:var(--card);border-radius:10px;padding:12px 14px;margin:-12px 0}
 .col.fix p{margin-bottom:8px}
 .col.fix p:last-child{margin-bottom:0}
-.col.fix .none{color:var(--soft)}
-.tag.P0{background:#e4002b;color:#fff;border-color:#e4002b;font-weight:700}
-.tag.P1{background:light-dark(#fff1c2,#4a3b00);color:var(--ink);border-color:light-dark(#e0b400,#8a6d00);font-weight:700}
-.cell.P0{box-shadow:0 0 0 3px #e4002b}
-.tag.where{font-weight:600;border-width:2px}
+.none{color:var(--soft)}
 .yes{font-weight:700;white-space:nowrap}
 .no{color:var(--soft)}
-td a{color:inherit}
-.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px}
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
 .panel{border:1px solid var(--rule);border-radius:12px;padding:18px 20px}
 .panel ul{padding-left:18px;margin:8px 0 0}
 .panel li{margin-bottom:6px}
-.panel a{color:inherit}
+.panel a,td a{color:inherit}
+.panel .sub{font-size:14px;margin:4px 0 0;color:var(--soft)}
 .scroll{overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-size:15px}
 th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--rule);vertical-align:top}
 th{font-weight:600;font-size:14px;color:var(--soft)}
-td:first-child{font-weight:600}
+td.k{font-weight:600}
 ul.plain{padding-left:20px;max-width:80ch}
 ul.plain li{margin-bottom:10px}
 footer{font-size:13px;color:var(--soft)}
-@media(max-width:900px){.three{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:1000px){.grid4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:820px){.top .wrap,.two{grid-template-columns:minmax(0,1fr)}.issue{grid-template-columns:minmax(0,1fr);gap:12px}.col.fix{margin:0}}
-@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:block;border:0;padding:3px 0}.stack td::before{content:attr(data-l) ": ";font-weight:600;color:var(--soft)}}
+@media(max-width:600px){.grid4{grid-template-columns:minmax(0,1fr)}table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:block;border:0;padding:3px 0}.stack td::before{content:attr(data-l) ": ";font-weight:600;color:var(--soft)}}
 </style>
 </head>
 <body>
 <section class="band top">
   <div class="wrap">
     <div>
-      <h1>Face attendance: backend and mobile review</h1>
-      <p class="lead">Neither side knows what changed, so the app keeps re-downloading every employee's face data. That happens every time the camera opens, and up to 1000 employees' face data comes again with the employee list. The backend can't report deletes, so the app plays safe. Photos are also left behind in S3, and photo links change on every call.</p>
-      <p class="meta">Backend code plus mobile branch <b>face-hotfix</b> (latest commit 11 Dec 2026), checked against the API flow doc shared on 11 Dec 2026. Database and S3 focus.</p>
+      <h1>Face attendance: final review across mobile, backend and web</h1>
+      <p class="lead">After Monday's release, the biggest cost is still face data being downloaded again and again. The backend can't tell the app what changed, and the employee list carries face data for up to 1000 people per call. The server also ignores the "mark attendance for" setting, so a Self or reportees limit is enforced only by the app. Photos are left behind in S3, and photo links change on every view.</p>
+      <p class="meta">Checked: backend <b>qa</b> (attendance and employees services), HRMS web <b>qa</b>, mobile <b>face-hotfix</b> (latest commit 11 Dec 2026), and the API flow doc shared on 11 Dec 2026. This is the state once qa is merged into master on Monday.</p>
     </div>
-    <div class="tally" aria-label="Findings by area and impact">
-      <h3>21 findings: <span id="sumWhere"></span></h3>
+    <div class="tally" aria-label="Open findings by area, priority and impact">
+      <h3><span id="sumLine"></span></h3>
       <div id="tally"></div>
       <div class="key"><span><i style="box-shadow:0 0 0 2px #e4002b"></i>Red ring = P0</span><span><i class="High"></i>High impact</span><span><i class="Medium"></i>Medium</span><span><i></i>Low</span></div>
       <div class="facts">
         <div><strong>~10 KB</strong>face data per employee</div>
-        <div><strong>1000</strong>employees per list page (doc says 25)</div>
-        <div><strong>Every</strong>camera launch runs a full face download</div>
+        <div><strong>1000</strong>employees per list call (doc says 25)</div>
+        <div><strong>7</strong>items already fixed or not a problem</div>
       </div>
     </div>
   </div>
 </section>
 
 <nav class="nav" aria-label="Sections"><div class="wrap">
-  <a href="#owners">Who fixes what</a><a href="#today">What happens today</a><a href="#gaps">Doc vs code</a><a href="#sync">Face sync</a><a href="#database">Database</a><a href="#storage">S3 storage</a><a href="#other">Security</a><a href="#rollout">Rollout</a><a href="#measure">Measures</a><a href="#questions">Open questions</a>
+  <a href="#owners">Who fixes what</a><a href="#how">How it works</a><a href="#today">What each action triggers</a><a href="#gaps">Doc vs code</a><a href="#sync">Face sync</a><a href="#database">Database</a><a href="#storage">S3</a><a href="#security">Security and function</a><a href="#closed">Already fixed</a><a href="#rollout">Rollout</a><a href="#questions">Open questions</a>
 </div></nav>
 
 <section class="band sec" id="owners"><div class="wrap">
-  <h2>Who fixes what: backend, app, or both</h2>
-  <p class="intro">Every finding, with its priority and where the change is needed. Click a number for the details.</p>
-  <div class="two" style="margin-bottom:20px"><div class="panel"><h3><span class="tag P0">P0</span> Fix first, this sprint</h3><p style="margin:8px 0 0">Security holes, wrong attendance or the wrong person recognised, and the biggest data costs: full face downloads and the 1000-employee list.</p></div><div class="panel"><h3><span class="tag P1">P1</span> Fix next</h3><p style="margin:8px 0 0">Saves calls, storage or download cost, or tidies the flow. Nothing in this group gives a wrong attendance result today.</p></div></div>
+  <h2>Who fixes what, by priority</h2>
+  <p class="intro">Every open finding, with its priority and where a change is needed. Click a number for the details.</p>
+  <div class="two" style="margin-bottom:20px">
+    <div class="panel"><h3><span class="tag P0">P0</span> Fix first, this sprint</h3><p style="margin:8px 0 0">Security holes, wrong attendance or the wrong person recognised, and the biggest data costs: full face downloads and the 1000-employee list.</p></div>
+    <div class="panel"><h3><span class="tag P1">P1</span> Fix next</h3><p style="margin:8px 0 0">Saves calls, storage or download cost, or tidies the flow. Nothing in this group records wrong attendance on its own.</p></div>
+  </div>
   <div class="scroll"><table class="stack">
-    <thead><tr><th>Priority</th><th>#</th><th>Problem</th><th>Impact</th><th>Backend change</th><th>App change</th><th>Fix needed in</th></tr></thead>
+    <thead><tr><th>Priority</th><th>#</th><th>Problem</th><th>Impact</th><th>Backend</th><th>Mobile app</th><th>Web</th><th>Fix needed in</th></tr></thead>
     <tbody id="ownerRows"></tbody>
   </table></div>
 </div></section>
 
-<section class="band sec" id="today"><div class="wrap">
-  <h2>What each action triggers today</h2>
-  <p class="intro">What the app and backend do for each user action. "Full download" means every enrolled employee's face data, about 10 KB each.</p>
+<section class="band sec" id="how"><div class="wrap">
+  <h2>How face attendance works today</h2>
+  <p class="intro">Faces are enrolled and matched only in the mobile app. The backend stores the face data, photos and punches. The web app configures the policy and shows results.</p>
+  <div class="grid4">
+    <div class="panel"><h3>Policy (web)</h3><ul><li>Admin turns on Face Clock In in a capture policy.</li><li>Chooses device lock mode and who can be marked: Self, Self and reportees, or All employees.</li><li>Turning it off clears the face settings.</li></ul></div>
+    <div class="panel"><h3>Enroll (mobile)</h3><ul><li>Phone captures the face, checks it isn't a duplicate, and builds face data (512 numbers).</li><li>Uploads a photo to S3, then saves the face data on the employee.</li><li>Web shows an "Enrolled Face" View link on the employee profile.</li></ul></div>
+    <div class="panel"><h3>Sync (mobile)</h3><ul><li>Each phone keeps every enrolled face so it can match offline.</li><li>A count check decides whether to download all faces again.</li><li>Manage Faces lists employees and lets admins delete a face. Web has no delete.</li></ul></div>
+    <div class="panel"><h3>Punch (mobile)</h3><ul><li>Phone matches the face on the device, with liveness and anti-spoofing checks.</li><li>Uploads a selfie, then records Clock In or Clock Out with GPS.</li><li>Server uses its own time for the punch (fixed in qa). Web shows the punch and selfie in the day log.</li></ul></div>
+  </div>
+  <h3 style="margin:28px 0 10px">What the server checks on each call, and what it takes from the app</h3>
   <div class="scroll"><table class="stack">
-    <thead><tr><th>User action</th><th>Mobile app calls</th><th>Backend work</th><th>Data moved</th></tr></thead>
+    <thead><tr><th>Call</th><th>Server checks</th><th>Server takes from the app without checking</th></tr></thead>
     <tbody>
-      <tr><td>Open face dashboard</td><td>Capture policy, employee list (up to 1000, with face data), geofences, face count; full download if counts differ</td><td>Reads up to 1000 full employee rows and signs 2 photo links per row; counts all faces</td><td>Up to ~10 MB per 1000 employees, plus a full download on mismatch</td></tr>
-      <tr><td>Tap to open the camera</td><td>Full download, always. Count check again every 2 minutes while the camera is open</td><td>Reads every enrolled face in the company</td><td>All faces, every launch</td></tr>
-      <tr><td>Each punch</td><td>Punch logs, GPS, selfie upload (up to 2 tries), clock-in (plus 1 retry if the action was wrong), then a count check</td><td>Logs query; clock-in runs log queries, address lookup, insert and daily-log rebuild</td><td>One photo upload; a rejected punch repeats the work</td></tr>
-      <tr><td>Open Manage Faces</td><td>Employee list page of 1000 with face data, then every remaining page, plus a full download</td><td>Same list query per page, plus reading every enrolled face</td><td>All faces, twice</td></tr>
-      <tr><td>Open Enroll screen</td><td>Face sync, plus the employee list (1000, with face data) again</td><td>Same queries again</td><td>Face data a third time in one flow</td></tr>
-      <tr><td>Save a face</td><td>Photo upload, save, then sync</td><td>Upload to S3; reads and writes two employee rows</td><td>One photo; the old photo stays in S3</td></tr>
-      <tr><td>Delete a face</td><td>Remove, then sync</td><td>Clears the face and deletes the photo</td><td>Small</td></tr>
-      <tr><td>Pull to refresh on the dashboard</td><td>Employee list (1000, with face data), full download, count check</td><td>All of the above together</td><td>All faces, twice</td></tr>
-      <tr><td>Open a time log with face punches</td><td>One selfie call per face punch</td><td>One database read and one new signed link per punch</td><td>Selfies download again each time</td></tr>
+      <tr><td class="k" data-l="Call">Punch (face clock-in)</td><td data-l="Server checks">Plan includes face, user has punch permission, punch order against face logs, open geo clock-in. Uses server time.</td><td data-l="Server takes from the app">Which employee (17), shift and rotation (23), whether face is enabled (23, never checked), GPS, selfie key</td></tr>
+      <tr><td class="k" data-l="Call">Save or delete a face</td><td data-l="Server checks">Plan includes face, user has face edit permission</td><td data-l="Server takes from the app">Which employee (24), face sync times (4), duplicate check done on the phone (24)</td></tr>
+      <tr><td class="k" data-l="Call">Face sync and count</td><td data-l="Server checks">Plan includes face, user can view employees</td><td data-l="Server takes from the app">Nothing harmful, but returns every face in the company regardless of status or scope (5)</td></tr>
+      <tr><td class="k" data-l="Call">Employee list (roster)</td><td data-l="Server checks">User can view employees; applies Self, reportees or All employees, active only</td><td data-l="Server takes from the app">The manager ID and the scope value to use</td></tr>
+      <tr><td class="k" data-l="Call">View enrolled face or punch selfie</td><td data-l="Server checks">User can view employees, or view attendance logs</td><td data-l="Server takes from the app">Which employee or punch; scope not checked (20)</td></tr>
+      <tr><td class="k" data-l="Call">Capture policy save (web)</td><td data-l="Server checks">"Mark attendance for" is one of the three values; turning face off clears its settings</td><td data-l="Server takes from the app">Device lock mode is stored only; the app applies it</td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+
+<section class="band sec" id="today"><div class="wrap">
+  <h2>What each action triggers</h2>
+  <p class="intro">"Full download" means every enrolled employee's face data, about 10 KB each.</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Action</th><th>Calls made</th><th>Backend work</th><th>Data moved</th></tr></thead>
+    <tbody>
+      <tr><td class="k" data-l="Action">Mobile: open face dashboard</td><td data-l="Calls made">Capture policy, employee list (up to 1000, with face data), geofences, count check; full download if counts differ</td><td data-l="Backend work">Reads up to 1000 full employee rows and signs 2 photo links per row (no S3 request); counts all faces</td><td data-l="Data moved">Up to ~10 MB per 1000 employees, plus a full download on mismatch</td></tr>
+      <tr><td class="k" data-l="Action">Mobile: open the camera</td><td data-l="Calls made">Full download, always; count check every 2 minutes while open</td><td data-l="Backend work">Reads every enrolled face in the company</td><td data-l="Data moved">All faces, every launch</td></tr>
+      <tr><td class="k" data-l="Action">Mobile: each punch</td><td data-l="Calls made">Punch logs, GPS, selfie upload (up to 2 tries), clock-in (plus 1 retry if the action was wrong)</td><td data-l="Backend work">Shift lookup and logs; clock-in runs log queries, address lookup, insert and daily-log rebuild</td><td data-l="Data moved">One photo; a rejected punch repeats the work</td></tr>
+      <tr><td class="k" data-l="Action">Mobile: open Manage Faces</td><td data-l="Calls made">Employee list of 1000 with face data, then every remaining page, plus a full download</td><td data-l="Backend work">Same list query per page, plus every enrolled face</td><td data-l="Data moved">All faces, twice</td></tr>
+      <tr><td class="k" data-l="Action">Mobile: open Enroll screen</td><td data-l="Calls made">Face sync, plus the employee list (1000, with face data) again</td><td data-l="Backend work">Same queries again</td><td data-l="Data moved">Face data a third time in one flow</td></tr>
+      <tr><td class="k" data-l="Action">Mobile: save or delete a face</td><td data-l="Calls made">Photo upload and save, or remove; then a sync</td><td data-l="Backend work">Upload to S3; reads and writes two employee rows</td><td data-l="Data moved">One photo; on re-enroll the old photo stays in S3</td></tr>
+      <tr><td class="k" data-l="Action">Mobile: open a time log</td><td data-l="Calls made">One selfie call per face punch</td><td data-l="Backend work">One database read and one new signed link per punch</td><td data-l="Data moved">Selfies download again each time</td></tr>
+      <tr><td class="k" data-l="Action">Web: Manage Attendance screen</td><td data-l="Calls made">Every page of the employee list, 30 at a time, one after another (no face fields requested)</td><td data-l="Backend work">Reads full employee rows, face data included, and signs 2 photo links per row</td><td data-l="Data moved">Small to the browser; the cost is in the database</td></tr>
+      <tr><td class="k" data-l="Action">Web: view enrolled face or punch selfie</td><td data-l="Calls made">One call per click, never cached</td><td data-l="Backend work">One read and a new signed link each click</td><td data-l="Data moved">The photo downloads from S3 on every click</td></tr>
     </tbody>
   </table></div>
 </div></section>
 
 <section class="band sec" id="gaps"><div class="wrap">
   <h2>The flow doc doesn't match the code in five places</h2>
-  <p class="intro">The doc shared this morning describes a lighter flow than the code on the face-hotfix branch.</p>
   <div class="scroll"><table class="stack">
     <thead><tr><th>Topic</th><th>The doc says</th><th>The code does</th></tr></thead>
     <tbody>
-      <tr><td>Employee list page size</td><td>25 per page</td><td>1000 per page on the Dashboard, Manage Faces and Enroll screens, each with face data</td></tr>
-      <tr><td>Camera launch</td><td>Count check first, full download only if counts differ</td><td>The dashboard runs a full download on every launch before the sheet's count check</td></tr>
-      <tr><td>Count result</td><td>Negative means deletes on another device</td><td>The backend never returns a negative number, so the app's negative branch never runs</td></tr>
-      <tr><td>Dashboard open</td><td>Count check only</td><td>Also loads up to 1000 employees with face data and copies them into the local face store</td></tr>
-      <tr><td>Selfie upload</td><td>One upload call</td><td>Up to 2 attempts, each trying up to 6 server addresses until one works</td></tr>
+      <tr><td class="k" data-l="Topic">Employee list page size</td><td data-l="The doc says">25 per page</td><td data-l="The code does">1000 per page on the Dashboard, Manage Faces and Enroll screens, each with face data</td></tr>
+      <tr><td class="k" data-l="Topic">Camera launch</td><td data-l="The doc says">Count check first, full download only if counts differ</td><td data-l="The code does">The dashboard runs a full download on every launch, before the count check</td></tr>
+      <tr><td class="k" data-l="Topic">Count result</td><td data-l="The doc says">Negative means deletes on another device</td><td data-l="The code does">The backend never returns a negative number</td></tr>
+      <tr><td class="k" data-l="Topic">Dashboard open</td><td data-l="The doc says">Count check only</td><td data-l="The code does">Also loads up to 1000 employees with face data</td></tr>
+      <tr><td class="k" data-l="Topic">Selfie upload</td><td data-l="The doc says">One upload call</td><td data-l="The code does">Up to 2 attempts, each trying up to 6 server addresses on "not found"</td></tr>
     </tbody>
   </table></div>
 </div></section>
 
 <section class="band sec" id="sync"><div class="wrap">
-  <h2>Face sync: the biggest cost, and it's split across both sides</h2>
-  <p class="intro">Each phone keeps its own copy of every enrolled face so it can recognise people offline. These eight problems decide how often that copy is downloaded again.</p>
+  <h2>Face sync: the biggest cost, split across both sides</h2>
   <div id="list-sync"></div>
 </div></section>
 
 <section class="band sec" id="database"><div class="wrap">
-  <h2>Database: extra reads on save, clock-in and time logs</h2>
+  <h2>Database: extra reads on save, punch and time logs</h2>
   <div id="list-db"></div>
 </div></section>
 
 <section class="band sec" id="storage"><div class="wrap">
   <h2>S3 storage: files left behind and photos downloaded again</h2>
-  <p class="intro">Uploads are one per enroll or punch. The waste is in files nobody deletes and photos the app can't cache.</p>
   <div id="list-s3"></div>
 </div></section>
 
-<section class="band sec" id="other"><div class="wrap">
-  <h2>Correctness and security: the server trusts the phone</h2>
-  <p class="intro">Outside database and S3, but found while comparing the two sides.</p>
+<section class="band sec" id="security"><div class="wrap">
+  <h2>Security and functionality: the server trusts the client</h2>
   <div id="list-sec"></div>
 </div></section>
 
-<section class="band sec" id="rollout"><div class="wrap">
-  <h2>Rollout: app-only and backend-only fixes can ship now</h2>
-  <div class="three">
-    <div class="panel"><h3>App only</h3><p class="no" style="font-size:14px;margin:4px 0 0">Mobile team, no backend change needed</p><ul id="step-app"></ul></div>
-    <div class="panel"><h3>Backend only</h3><p class="no" style="font-size:14px;margin:4px 0 0">Backend team, no app release needed</p><ul id="step-be"></ul></div>
-    <div class="panel"><h3>Backend and app</h3><p class="no" style="font-size:14px;margin:4px 0 0">Agree the change together, then ship both</p><ul id="step-both"></ul></div>
-  </div>
-  <p style="margin-top:16px">In the "Backend and app" group, the app part of 6 can ship first: it doesn't depend on the backend change. Keep the old sync and count working until most users are on the new app version. Keep the current clock-in error messages until the app reads an error code instead (19).</p>
-</div></section>
-
-<section class="band sec" id="measure"><div class="wrap">
-  <h2>Measure one week before and one week after</h2>
+<section class="band sec" id="closed"><div class="wrap">
+  <h2>Already fixed in qa, or checked and not a problem</h2>
   <div class="scroll"><table class="stack">
-    <thead><tr><th>What to measure</th><th>Where</th><th>What good looks like</th></tr></thead>
+    <thead><tr><th>Item</th><th>Status</th><th>Detail</th></tr></thead>
     <tbody>
-      <tr><td>Full face downloads per device per day</td><td>Gateway logs</td><td>Close to zero when no faces changed</td></tr>
-      <tr><td>Employee list calls with face data</td><td>Gateway logs</td><td>None, once the list stops carrying face data</td></tr>
-      <tr><td>Data sent per sync</td><td>Gateway logs</td><td>A few KB when one face changed, not MBs</td></tr>
-      <tr><td>Face-related database calls per day</td><td>Database monitoring</td><td>Clearly lower than before</td></tr>
-      <tr><td>Unused face photos in S3</td><td>S3 files compared with database records</td><td>No new unused files each week</td></tr>
-      <tr><td>Clock-in retries</td><td>Gateway logs</td><td>Near zero once clock-in returns the next action</td></tr>
+      <tr><td class="k" data-l="Item">Punch time came from the phone's clock</td><td data-l="Status"><span class="tag done">Fixed in qa</span></td><td data-l="Detail">Clock-in now records the server's time (attendance, 9 Dec). Live after Monday's release.</td></tr>
+      <tr><td class="k" data-l="Item">Direct (non-GraphQL) clock-in address</td><td data-l="Status"><span class="tag done">Not a problem</span></td><td data-l="Detail">It has no permission tag, so the permission guard rejects every normal user. It is unused and can be removed.</td></tr>
+      <tr><td class="k" data-l="Item">Public "employees by manager" address</td><td data-l="Status"><span class="tag done">Not a problem</span></td><td data-l="Detail">It needs no login, but the subscription guard rejects it once a company is selected, so it can't return employee data. It is unused and can be removed.</td></tr>
+      <tr><td class="k" data-l="Item">"Enrolled" shown after a face is deleted</td><td data-l="Status"><span class="tag done">Not a problem</span></td><td data-l="Detail">Removing a face clears the face data and photo key, and deletes the photo.</td></tr>
+      <tr><td class="k" data-l="Item">Face settings left on after turning face off</td><td data-l="Status"><span class="tag done">Not a problem</span></td><td data-l="Detail">Saving a policy without Face Clock In clears its face settings.</td></tr>
+      <tr><td class="k" data-l="Item">Day log signing every selfie link</td><td data-l="Status"><span class="tag done">Not a problem</span></td><td data-l="Detail">The day log returns selfie keys only; a link is signed when someone clicks.</td></tr>
+      <tr><td class="k" data-l="Item">Model file served straight from S3</td><td data-l="Status"><span class="tag done">Not a problem</span></td><td data-l="Detail">It is served through CloudFront and cached for a year (136.6 MB).</td></tr>
     </tbody>
   </table></div>
+</div></section>
+
+<section class="band sec" id="rollout"><div class="wrap">
+  <h2>Rollout: single-team fixes can start now</h2>
+  <div class="grid4">
+    <div class="panel"><h3>Backend only</h3><p class="sub">No app or web release needed</p><ul id="step-be"></ul></div>
+    <div class="panel"><h3>Mobile app only</h3><p class="sub">No backend change needed</p><ul id="step-app"></ul></div>
+    <div class="panel"><h3>Web only</h3><p class="sub">HRMS change only</p><ul id="step-web"></ul></div>
+    <div class="panel"><h3>More than one team</h3><p class="sub">Agree the change together, then ship</p><ul id="step-multi"></ul></div>
+  </div>
+  <p style="margin-top:16px">In 6, the app part can ship first. Keep the old sync and count working until most users are on the new app version, and keep the current clock-in error messages until the app reads an error code (18). The face-hotfix branch is not yet merged into the mobile QA or main branches.</p>
 </div></section>
 
 <section class="band sec" id="questions"><div class="wrap">
   <h2>Open questions</h2>
   <ul class="plain">
-    <li>Is the face "synced at" field stored as text or as a date in production? The backend code and the database setup disagree.</li>
-    <li>Is assets.walkzero.com, where the model file is served from, behind the CDN or straight from S3?</li>
-    <li>Who owns the backend face APIs and will make the backend changes?</li>
+    <li>Who owns the backend face APIs, and who picks up each P0?</li>
     <li>Should an employee's face data and photo be deleted when they are relieved?</li>
-    <li>Is the direct (non-GraphQL) clock-in address protected by a permission check?</li>
-    <li>The backend face code reviewed was last changed on 3 Dec 2026 in the local copy. Confirm nothing changed since.</li>
+    <li>Should the web get a "delete face" action, or stay view-only?</li>
+    <li>When will face-hotfix be merged and released to the app stores?</li>
   </ul>
 </div></section>
 
-<footer class="band"><div class="wrap">Face attendance review, 11 Dec 2026. Backend: local copy. Mobile: face-hotfix branch. Sizes are approximate.</div></footer>
+<footer class="band"><div class="wrap">Face attendance final review, 11 Dec 2026. Backend and web: qa branches. Mobile: face-hotfix. Sizes are approximate.</div></footer>
 
 <script>
 {
 const issues=[
-{n:1,g:"sync",lvl:"High",t:"Every camera launch downloads all faces",w:"Tapping to open the camera always starts a full face download from the dashboard. It runs before the camera sheet's own count check, which would have skipped it.",i:["Every enrolled employee's face data is downloaded on every launch.","The backend reads every enrolled face from the database each time.","Slow camera start on mobile data, and the doc's \"count check first\" rule is bypassed."],be:"",app:"Remove the unconditional full download on camera launch and rely on the camera sheet's count check."},
-{n:2,g:"sync",lvl:"High",t:"The backend can't report deleted faces",w:"The backend sync returns only faces that were added or updated. Deleted faces are simply missing, so the app can only notice a delete by downloading everything and comparing.",i:["The app uses a full download on dashboard open, refresh, Manage Faces, camera launch and every count mismatch.","About 5 MB per 500 enrolled employees each time."],be:"Return only the faces changed since the phone's last sync, plus a list of employees whose face was removed.",app:"Apply the changes and the removed list, and stop full downloads except on first install."},
-{n:3,g:"sync",lvl:"High",t:"The \"has anything changed?\" check misses real changes",w:"The app sends its face count and the backend replies with the difference. When the phone has more faces than the server, the backend returns its own total instead of a negative number.",i:["A re-enroll on another phone keeps the count equal, so other phones keep the old face and that person may fail to clock in.","One add plus one delete keeps the count equal, so the deleted person can still be recognised.","The \"Pending face sync\" number is wrong after deletes."],be:"Return the time of the last face change along with the count, and return a negative difference when the phone has more faces.",app:"Compare the last change time as well as the count before deciding to sync."},
-{n:4,g:"sync",lvl:"Medium",t:"Sync times are mixed between phone time and server time",w:"When saving a face the app sends the phone's local time with no time zone. It stores its sync point in UTC. The backend converts that sync point into the server's own time zone before comparing.",i:["Phones in another time zone, or with a wrong clock, can miss updates or download the same faces again.","The app already contains a workaround that resets to a full download for old timestamps."],be:"Record the time of every face change on the server and return the sync point with each sync.",app:"Stop sending face times. Store the sync point the server returns."},
-{n:5,g:"sync",lvl:"High",t:"Ex-employees and people outside the user's scope are synced",w:"Backend sync and count include every employee with a face, including relieved and draft employees, and ignore the \"mark attendance for\" setting. The app filters scope only when a face is matched.",i:["Relieved employees' faces stay on phones and can still be matched.","A phone set to Self downloads the whole company's face data: wasted data and a privacy risk, because face data is biometric."],be:"Sync and count only active employees within the user's scope, using the rules the employee list already uses.",app:""},
-{n:6,g:"sync",lvl:"High",t:"The employee list carries face data, 1000 employees at a time",w:"The Dashboard, Manage Faces and Enroll screens each load the employee list at 1000 per page, including each employee's face data. Manage Faces uses it only to show \"enrolled\", and the Dashboard copies it into the local face store.",i:["Up to about 10 MB per call for 1000 employees.","Manage Faces then loads every remaining page in the background.","The backend reads every column and signs two photo links for each row."],be:"Return a simple \"face enrolled: yes or no\" and only the columns the list shows.",app:"Stop requesting face data in the list, show \"enrolled\" from the phone's own face store, and load 25 to 50 per page. This part can ship first."},
-{n:7,g:"sync",lvl:"Medium",t:"Several screens fetch the same data back to back",w:"Opening Manage Faces runs the list and a full download together. The Enroll screen then syncs and loads the list again. Saving runs another sync, and pull to refresh runs the list plus a full download.",i:["Face data for the whole company can be downloaded three times in one enrollment flow.","Each repeat is another round of database reads."],be:"",app:"Load once per session and share the result between screens. After this phone enrolls or deletes, update the local copy and skip the sync."},
-{n:8,g:"sync",lvl:"Low",t:"Count checks run on a timer and after every punch",w:"While the camera is open the app checks the face count every 2 minutes, and again after every punch.",i:["A kiosk left open all day makes hundreds of count calls, each counting every face in the company.","At busy times the per-punch check doubles the calls."],be:"",app:"Check on open and resume, and every 15 to 30 minutes on a kiosk. Drop the per-punch check."},
-{n:9,g:"db",lvl:"Low",t:"Saving a face does extra reads and writes",w:"Saving a face first reads the employee's and the admin's records, then writes both. It also stores a \"last synced\" time on the admin's record, although the sync point belongs to the phone.",i:["Two extra database reads per enrollment.","A wrong employee ID can try to create a new employee record instead of failing."],be:"Check the employee exists and is active, then update only the face fields. Stop writing \"last synced\" on the admin.",app:""},
-{n:10,g:"db",lvl:"Medium",t:"Each punch makes an extra call, and a wrong guess runs everything twice",w:"Before every punch the app fetches punch logs only to guess Clock In or Clock Out. Those logs contain face punches only, so after a web or geo clock-in the guess is always wrong. The backend then runs web and geo log queries and the address lookup before it rejects the punch, and the app retries.",i:["One extra call on every punch.","A rejected punch pays for every slow step, including the outside address service, and then pays again on the retry."],be:"Check punch order first, decide the action itself or return the correct next action, and look up the address only for a valid punch.",app:"Drop the logs call before each punch and show the action the server returns."},
-{n:11,g:"db",lvl:"Medium",t:"The time log screen fetches each selfie one at a time",w:"For every face punch shown in a time log, the app makes a separate call to get its selfie link.",i:["A day with 6 face punches means 6 calls, each reading the database and signing a new link.","The links change every time, so the photos download again."],be:"Return selfie links together with the punch logs, or add one call that takes a list of punch IDs.",app:"Use the links from the logs response, or make one call for all punches."},
-{n:12,g:"s3",lvl:"Medium",t:"The old face photo is kept after re-enroll",w:"Re-enrolling uploads a new photo but never deletes the old one. Only \"remove face\" deletes a photo.",i:["One unused file per re-enroll, kept forever.","Storage cost, and personal data kept after it was replaced."],be:"After the new face is saved, delete the old photo.",app:""},
-{n:13,g:"s3",lvl:"Medium",t:"Photos are uploaded before the save or punch is accepted",w:"The enroll photo is uploaded before the face is saved, and the punch photo before the punch is checked. The punch photo upload is also retried once if it is slow, even if the first upload actually reached S3.",i:["One unused file for every failed enrollment and every rejected punch.","A slow network can leave two copies of the same punch photo."],be:"Accept the photo in the same request as the save or punch, and store it only after the checks pass. Run a one-time cleanup of files already left behind.",app:"Send the photo with the save or punch request instead of uploading it first."},
-{n:14,g:"s3",lvl:"Medium",t:"Photo links change on every call",w:"Every employee list call signs new links for each face and profile photo. The app opens an enrolled face photo only when tapped, and already keeps a local copy.",i:["The app's image cache never hits, so profile photos download again every time a screen opens.","Signing face photo links for up to 1000 rows is wasted work."],be:"Stop signing face photo links in the list. Keep profile photo links the same for a fixed period, for example one day.",app:"Get the face photo link only when the photo is tapped, from the existing face photo call."},
-{n:15,g:"s3",lvl:"Low",t:"The punch photo upload guesses between six server addresses",w:"The app tries up to six upload addresses in turn until one works. It remembers the working one only until the app closes.",i:["After each app start, the first punch can upload the same photo several times before it succeeds.","Slower first punch."],be:"",app:"Use the one correct upload address from the app settings."},
-{n:16,g:"s3",lvl:"Medium",t:"The 137 MB model file is only checked for size over 5 MB",w:"The model download can now resume, which is good. But the app still treats any file over 5 MB as ready, with no exact size or checksum check.",i:["A cut-short download counts as ready, fails to load, is deleted and is downloaded again in full.","Each repeat is about 137 MB of download."],be:"Publish the model's exact size and checksum, and serve the file through the CDN.",app:"Verify the exact size and checksum before marking the model ready."},
-{n:17,g:"sec",lvl:"High",t:"Anyone can mark attendance for anyone",w:"The app checks whether the user may mark for the matched employee (Self, Reportees, Organisation), but the server's own check is switched off.",i:["A modified app or a direct API call can punch for any employee.","Attendance records can't be trusted for payroll."],be:"Turn the server check back on, so the server confirms the user may mark for that employee.",app:""},
-{n:18,g:"sec",lvl:"High",t:"Punch time comes from the phone's clock",w:"The app sends the phone's current time, and the server saves it as the punch time.",i:["Changing the phone's clock changes the attendance time, so a late arrival can be recorded as on time."],be:"Record the server's time for the punch. If offline punches are added later, accept phone time only for those and mark them.",app:""},
-{n:19,g:"sec",lvl:"Medium",t:"The retry depends on English error text",w:"The app decides to retry with the opposite action by looking for words like \"please clock out\" in the server's error message.",i:["Rewording a server message silently breaks the retry.","The employee then sees an error instead of a recorded punch."],be:"Return an error code and the correct next action with the error.",app:"Read the error code instead of matching words."},
-{n:20,g:"sec",lvl:"Medium",t:"The web clock-in check never runs",w:"A face punch should be blocked when the employee already clocked in from the web, but a mistake in the code means the check is always skipped.",i:["An employee clocked in on the web can clock in again by face, leaving two open clock-ins."],be:"Fix the check.",app:""},
-{n:21,g:"sec",lvl:"Confirm",t:"Fallback server addresses point to another domain",w:"If the app's settings are missing, it sends selfies and the login token to f2finterview.com addresses.",i:["If that domain is not ours, employee photos and login tokens would leave our systems."],be:"",app:"Confirm the domain is ours. Otherwise remove the fallbacks and fail clearly when settings are missing."}
+{n:1,g:"sync",p:"P0",lvl:"High",t:"Every camera launch downloads all faces",w:"Tapping to open the camera always starts a full face download from the dashboard. It runs before the camera sheet's own count check, which would have skipped it.",i:["Every enrolled employee's face data is downloaded on every launch.","The backend reads every enrolled face from the database each time.","Slower camera start on mobile data."],be:"",app:"Remove the unconditional full download on camera launch and rely on the count check.",web:""},
+{n:2,g:"sync",p:"P0",lvl:"High",t:"The backend can't report deleted faces",w:"Sync returns only faces that were added or updated. Deleted faces are simply missing, so the app can only notice a delete by downloading everything and comparing.",i:["The app uses a full download on dashboard refresh, Manage Faces, camera launch and every count mismatch.","About 5 MB per 500 enrolled employees each time."],be:"Return only the faces changed since the phone's last sync, plus a list of employees whose face was removed.",app:"Apply the changes and the removed list, and stop full downloads except on first install.",web:""},
+{n:3,g:"sync",p:"P0",lvl:"High",t:"The \"has anything changed?\" check misses real changes",w:"The app sends its face count and the backend replies with the difference. When the phone has more faces than the server, the backend returns its own total instead of a negative number.",i:["A re-enroll on another phone keeps the count equal, so other phones keep the old face and that person may fail to clock in.","One add plus one delete keeps the count equal, so the deleted person can still be recognised.","The \"Pending face sync\" number is wrong after deletes."],be:"Return the time of the last face change with the count, and a negative difference when the phone has more faces.",app:"Compare the last change time as well as the count before deciding to sync.",web:""},
+{n:4,g:"sync",p:"P0",lvl:"Medium",t:"Sync times are stored as text and mix phone and server time",w:"The face \"synced at\" column is text. The app saves the phone's local time with no time zone, keeps its own sync point in UTC, and the backend rewrites that sync point in the server's time zone before comparing the two as text.",i:["Phones in another time zone, or with a wrong clock, can miss updates or download the same faces again.","The changes-only sync in 2 can't be trusted until this is fixed."],be:"Record the time of every face change on the server in a proper date-time column, and return the sync point with each sync.",app:"Stop sending face times. Store the sync point the server returns.",web:""},
+{n:5,g:"sync",p:"P0",lvl:"High",t:"Ex-employees and people outside the user's scope are synced",w:"Sync and the count include every employee with a face, including relieved and draft employees, and ignore the \"mark attendance for\" setting.",i:["Relieved employees' faces stay on phones and can still be matched.","A phone set to Self downloads the whole company's face data: wasted data and a privacy risk, because face data is biometric."],be:"Sync and count only active employees within the user's scope, using the rules the employee list already uses.",app:"",web:""},
+{n:6,g:"sync",p:"P0",lvl:"High",t:"The employee list carries face data, 1000 employees at a time",w:"The mobile Dashboard, Manage Faces and Enroll screens load the employee list at 1000 per page with face data. The backend reads full employee rows for this list whatever fields are asked for, so the web Manage Attendance screen, which pages through the whole company, also makes it read face data.",i:["Up to about 10 MB per mobile call for 1000 employees.","Manage Faces then loads every remaining page in the background.","Every list call, from mobile or web, reads every column including face data, and signs two photo links per row (server work, not S3 requests)."],be:"Read only the columns the list returns, add a simple \"face enrolled: yes or no\", and stop signing face photo links in the list.",app:"Stop requesting face data in the list, show \"enrolled\" from the phone's own face store, and load 25 to 50 per page. This part can ship first.",web:""},
+{n:7,g:"sync",p:"P1",lvl:"Medium",t:"Several screens fetch the same data back to back",w:"Opening Manage Faces runs the list and a full download together. The Enroll screen then syncs and loads the list again. Saving runs another sync, and pull to refresh runs the list plus a full download.",i:["Face data for the whole company can be downloaded three times in one enrollment flow.","Each repeat is another round of database reads."],be:"",app:"Load once per session and share it between screens. After this phone enrolls or deletes, update the local copy and skip the sync.",web:""},
+{n:8,g:"sync",p:"P1",lvl:"Low",t:"Count checks run every 2 minutes and on every \"next employee\"",w:"While the camera is open the app checks the face count every 2 minutes, and again each time a kiosk user taps \"next employee\".",i:["A kiosk left open all day makes hundreds of count calls, each counting every face in the company."],be:"",app:"Check on open and resume, and every 15 to 30 minutes on a kiosk. Drop the check on \"next employee\".",web:""},
+{n:9,g:"db",p:"P1",lvl:"Low",t:"Saving a face does extra reads and writes",w:"Saving a face first reads the employee's and the admin's records, then writes both. It also stores a \"last synced\" time on the admin's record, although the sync point belongs to the phone.",i:["Two extra database reads per enrollment.","A wrong employee ID can try to create a new employee record instead of failing."],be:"Check the employee exists and is active, then update only the face fields. Stop writing \"last synced\" on the admin.",app:"",web:""},
+{n:10,g:"db",p:"P1",lvl:"Medium",t:"Each punch makes an extra call, and a wrong guess runs everything twice",w:"Before every punch the app fetches punch logs only to guess Clock In or Clock Out. Those logs hold face punches only, so after a web or geo clock-in the guess is always wrong. The backend then runs web and geo log queries and the address lookup before rejecting the punch, and the app retries.",i:["One extra call, with shift lookups, on every punch.","A rejected punch pays for every slow step, including the outside address service, and then pays again on the retry.","Each punch also loads the tracking policy and never uses it."],be:"Check punch order first, decide the action itself or return the correct next action, and look up the address only for a valid punch, and drop the unused tracking policy lookup.",app:"Drop the logs call before each punch and show the action the server returns.",web:""},
+{n:11,g:"db",p:"P1",lvl:"Medium",t:"The mobile time log fetches each selfie one at a time",w:"For every face punch shown in a mobile time log, the app makes a separate call to get its selfie link.",i:["A day with 6 face punches means 6 calls, each reading the database and signing a new link.","The links change every time, so the photos download again."],be:"Return selfie links with the punch logs, or add one call that takes a list of punch IDs.",app:"Use those links instead of one call per punch.",web:""},
+{n:12,g:"s3",p:"P1",lvl:"Medium",t:"The old face photo is kept after re-enroll",w:"Re-enrolling uploads a new photo but never deletes the old one. Only \"remove face\" deletes a photo.",i:["One unused file per re-enroll, kept forever.","Storage cost, and personal data kept after it was replaced."],be:"After the new face is saved, delete the old photo.",app:"",web:""},
+{n:13,g:"s3",p:"P1",lvl:"Medium",t:"Photos are uploaded before the save or punch is accepted",w:"The enroll photo is uploaded before the face is saved, and the punch photo before the punch is checked. A slow punch upload is also retried once, even if the first upload reached S3.",i:["One unused file for every failed enrollment and every rejected punch.","A slow network can leave two copies of the same punch photo."],be:"Accept the photo in the same request as the save or punch, and store it only after the checks pass. Clean up files already left behind.",app:"Send the photo with the save or punch request instead of uploading it first.",web:""},
+{n:14,g:"s3",p:"P1",lvl:"Medium",t:"Photo links change on every call, so nothing is cached",w:"The backend signs a new link every time a photo is listed or viewed. The web fetches a new link for the enrolled face or a punch selfie on every click, and the mobile list gets new profile photo links on every load.",i:["The same photo downloads from S3 again on every view.","Each web click is also one more backend lookup."],be:"Keep a photo's link the same for a fixed period, for example one day.",app:"Cache profile and selfie images by photo, not by link.",web:"Reuse a fetched link until it expires instead of asking again on each click."},
+{n:15,g:"s3",p:"P1",lvl:"Low",t:"The punch photo upload guesses between six server addresses",w:"If an upload address answers \"not found\", the app uploads the photo again to the next of six addresses. It remembers the working one only until the app closes.",i:["A wrong address setting means extra uploads and a slower first punch."],be:"",app:"Use the one correct upload address from the app settings.",web:""},
+{n:16,g:"s3",p:"P1",lvl:"Low",t:"The 137 MB model file is only checked for size over 5 MB",w:"The download can resume, and the file comes through CloudFront. But the app treats any file over 5 MB as ready, without checking the exact size.",i:["A cut-short download counts as ready, fails to load, is deleted and downloaded again: about 137 MB of the user's data each time."],be:"",app:"Check the file against the size the server reports (136,619,444 bytes) before marking it ready.",web:""},
+{n:17,g:"sec",p:"P0",lvl:"High",t:"The \"Mark attendance for\" setting isn't enforced on the server",w:"The capture policy offers Self, Self and reportees, or All employees. With All employees, marking anyone is intended. With Self or Self and reportees, only the mobile app applies the limit. The server takes whatever employee the app sends. Its check (based on the marker's policy) was written in October but committed commented out, so it has never run.",i:["Under a Self or Self and reportees policy, a modified app or a direct API call with face clock-in permission can punch for any employee.","Attendance records under those policies can't be fully trusted for payroll.","No impact for policies set to All employees."],be:"Turn the existing server check back on, so the server applies the marker's Self, reportees or All employees setting before saving the punch.",app:"",web:""},
+{n:18,g:"sec",p:"P1",lvl:"Medium",t:"The retry depends on English error text",w:"The app decides to retry with the opposite action by looking for words like \"please clock out\" in the server's error message.",i:["Rewording a server message silently breaks the retry, and the employee sees an error instead of a recorded punch."],be:"Return an error code and the correct next action with the error.",app:"Read the error code instead of matching words.",web:""},
+{n:19,g:"sec",p:"P1",lvl:"Medium",t:"The web clock-in check never runs",w:"A face Clock In should be blocked when the employee already clocked in from the web, but a mistake in the code means the check is always skipped.",i:["An employee clocked in on the web can clock in again by face, leaving two open clock-ins."],be:"Fix the check.",app:"",web:""},
+{n:20,g:"sec",p:"P1",lvl:"Medium",t:"Face photos and punch selfies can be opened without a scope check",w:"Viewing an enrolled face needs only the general \"view employees\" permission, and viewing a punch selfie needs only a \"view attendance logs\" permission. Neither checks that the employee is in the viewer's own, team or organisation scope.",i:["A user who gets hold of another employee's ID or punch ID can open that person's biometric photo.","IDs are long random values, so this needs a leaked ID, not guessing."],be:"Check that the viewer may see that employee's attendance (own, team or organisation) before returning the photo link.",app:"",web:""},
+{n:21,g:"sec",p:"P1",lvl:"Low",t:"The \"Enrolled Face\" field shows for every company",w:"The web adds an \"Enrolled Face\" field to every employee profile, and the Face Clock In policy option, even for companies whose plan doesn't include face clock-in.",i:["Confusing empty field for customers without the feature.","The field is pushed into the editable layout and has to be filtered out when saving."],be:"",app:"",web:"Show the field and the policy option only when the company's plan includes face clock-in."},
+{n:22,g:"sec",p:"P1",lvl:"Low",t:"Missing app settings fall back to dev servers",w:"If a server address is missing from the app's settings, the app falls back to the f2finterview.com dev environment.",i:["A production build with a missing setting would quietly send photos and punches to dev servers."],be:"",app:"Remove the fallbacks and show a clear error when a setting is missing.",web:""},
+{n:23,g:"sec",p:"P0",lvl:"High",t:"The server never checks that face clock-in is on for the employee, and trusts the shift sent by the app",w:"The punch only checks the capture policy when the request includes a policy ID, and the app never sends one, so the \"face clock-in is disabled\" check never runs. The shift and rotation IDs that decide the attendance day also come from the app, not from the employee's record. The server doesn't check that the employee is active either.",i:["An employee whose policy has face clock-in turned off can still be punched by face.","A wrong or stale shift ID files the punch under the wrong day or cut-off.","A relieved employee whose face is still on a phone can be punched."],be:"Look up the employee's own capture policy, shift and status on the server from the employee ID, and ignore the IDs sent by the app.",app:"",web:""},
+{n:24,g:"sec",p:"P1",lvl:"Medium",t:"Saving or deleting a face doesn't check which employee it is for",w:"Anyone with face edit permission can save or delete a face for any employee ID. The server doesn't check the employee is active or in the user's scope, and the check that the face isn't already enrolled for someone else runs only on the phone, against its possibly stale copy.",i:["A user with face edit permission could enroll their own face on another employee and then punch as them.","The same face can end up on two employees if the phone's copy is out of date (see 3)."],be:"Check the employee is active and in the user's scope before saving or deleting, and check for a duplicate face on the server.",app:"",web:""},
 ];
-const P0=new Set([1,2,3,4,5,6,17,18,21]);
-issues.forEach(x=>x.p=P0.has(x.n)?"P0":"P1");
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
-const where=x=>x.be&&x.app?"Backend and app":x.be?"Backend only":"App only";
-const lvlText=x=>x.lvl==="Confirm"?"To confirm":x.lvl+" impact";
-const row=x=>`<article class="issue" id="issue-${x.n}"><header><span class="num">${x.n}</span><h3>${esc(x.t)}</h3><span class="tags"><span class="tag ${x.p}">${x.p}</span><span class="tag ${x.lvl}">${lvlText(x)}</span><span class="tag where">Fix needed in: ${where(x)}</span></span></header><div class="col"><h4>Issue</h4><p>${esc(x.w)}</p></div><div class="col"><h4>Impact</h4><ul>${x.i.map(v=>`<li>${esc(v)}</li>`).join("")}</ul></div><div class="col fix"><h4>Proposed fix</h4><p><b>Backend:</b> ${x.be?esc(x.be):'<span class="none">No change needed.</span>'}</p><p><b>App:</b> ${x.app?esc(x.app):'<span class="none">No change needed.</span>'}</p></div></article>`;
+const parts=x=>[x.be&&"Backend",x.app&&"Mobile app",x.web&&"Web"].filter(Boolean);
+const where=x=>{const p=parts(x);return p.length===1?p[0]+" only":p.join(" + ");};
+const lvlText=x=>x.lvl+" impact";
+const line=(label,v)=>`<p><b>${label}:</b> ${v?esc(v):'<span class="none">No change needed.</span>'}</p>`;
+const row=x=>`<article class="issue" id="issue-${x.n}"><header><span class="num">${x.n}</span><h3>${esc(x.t)}</h3><span class="tags"><span class="tag ${x.p}">${x.p}</span><span class="tag ${x.lvl}">${lvlText(x)}</span><span class="tag where">Fix needed in: ${where(x)}</span></span></header><div class="col"><h4>Issue</h4><p>${esc(x.w)}</p></div><div class="col"><h4>Impact</h4><ul>${x.i.map(v=>`<li>${esc(v)}</li>`).join("")}</ul></div><div class="col fix"><h4>Proposed fix</h4>${line("Backend",x.be)}${line("Mobile app",x.app)}${line("Web",x.web)}</div></article>`;
 for(const g of ["sync","db","s3","sec"]) document.getElementById("list-"+g).innerHTML=issues.filter(x=>x.g===g).map(row).join("");
-const cells=g=>issues.filter(x=>x.g===g).map(x=>`<a class="cell ${x.lvl} ${x.p}" href="#issue-${x.n}" title="${x.p}: ${esc(x.t)} (${lvlText(x)}, ${where(x)})" aria-label="Problem ${x.n}: ${esc(x.t)}, ${lvlText(x)}, fix in ${where(x)}">${x.n}</a>`).join("");
-const groups=[["sync","Face sync"],["db","Database"],["s3","S3 storage"],["sec","Correctness and security"]];
+const cells=g=>issues.filter(x=>x.g===g).map(x=>`<a class="cell ${x.lvl} ${x.p}" href="#issue-${x.n}" title="${x.p}: ${esc(x.t)} (${lvlText(x)}, ${where(x)})" aria-label="Problem ${x.n}, ${x.p}: ${esc(x.t)}, fix in ${where(x)}">${x.n}</a>`).join("");
+const groups=[["sync","Face sync"],["db","Database"],["s3","S3 storage"],["sec","Security and functionality"]];
 document.getElementById("tally").innerHTML=groups.map(([g,name])=>`<div class="grp"><b>${name} (${issues.filter(x=>x.g===g).length})</b><div class="cells">${cells(g)}</div></div>`).join("");
-const cnt=w=>issues.filter(x=>where(x)===w).length;
-document.getElementById("sumWhere").textContent=`${issues.filter(x=>x.p==="P0").length} P0, ${issues.filter(x=>x.p==="P1").length} P1. ${cnt("Backend only")} backend only, ${cnt("App only")} app only, ${cnt("Backend and app")} need both`;
+const np=p=>issues.filter(x=>x.p===p).length;
+document.getElementById("sumLine").textContent=`${issues.length} open findings: ${np("P0")} P0, ${np("P1")} P1`;
 const mark=v=>v?'<span class="yes">Yes</span>':'<span class="no">No</span>';
-document.getElementById("ownerRows").innerHTML=[...issues].sort((a,b)=>a.p.localeCompare(b.p)||a.n-b.n).map(x=>`<tr><td data-l="Priority"><span class="tag ${x.p}">${x.p}</span></td><td data-l="#"><a href="#issue-${x.n}">${x.n}</a></td><td data-l="Problem">${esc(x.t)}</td><td data-l="Impact">${lvlText(x)}</td><td data-l="Backend change">${mark(x.be)}</td><td data-l="App change">${mark(x.app)}</td><td data-l="Fix needed in"><b>${where(x)}</b></td></tr>`).join("");
-const li=w=>issues.filter(x=>where(x)===w).sort((a,b)=>a.p.localeCompare(b.p)||a.n-b.n).map(x=>`<li><span class="tag ${x.p}">${x.p}</span> <a href="#issue-${x.n}">${x.n}.</a> ${esc(x.t)}</li>`).join("");
-document.getElementById("step-app").innerHTML=li("App only");
-document.getElementById("step-be").innerHTML=li("Backend only")+"<li>One-time cleanup of unused photos, after a trial run that only lists them.</li>";
-document.getElementById("step-both").innerHTML=li("Backend and app");
+const order=(a,b)=>a.p.localeCompare(b.p)||a.n-b.n;
+document.getElementById("ownerRows").innerHTML=[...issues].sort(order).map(x=>`<tr><td data-l="Priority"><span class="tag ${x.p}">${x.p}</span></td><td data-l="#"><a href="#issue-${x.n}">${x.n}</a></td><td data-l="Problem">${esc(x.t)}</td><td data-l="Impact">${x.lvl}</td><td data-l="Backend">${mark(x.be)}</td><td data-l="Mobile app">${mark(x.app)}</td><td data-l="Web">${mark(x.web)}</td><td data-l="Fix needed in"><b>${where(x)}</b></td></tr>`).join("");
+const li=f=>issues.filter(f).sort(order).map(x=>`<li><span class="tag ${x.p}">${x.p}</span> <a href="#issue-${x.n}">${x.n}.</a> ${esc(x.t)}</li>`).join("");
+document.getElementById("step-be").innerHTML=li(x=>where(x)==="Backend only")+"<li>Remove the unused direct clock-in address.</li>";
+document.getElementById("step-app").innerHTML=li(x=>where(x)==="Mobile app only");
+document.getElementById("step-web").innerHTML=li(x=>where(x)==="Web only");
+document.getElementById("step-multi").innerHTML=li(x=>parts(x).length>1);
 }
 </script>
 </body>
